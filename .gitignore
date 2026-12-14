@@ -16,3 +16,10 @@ Thumbs.db
 CLAUDE.md
 
 /logs
+
+# Local TLS material
+/certs/
+
+# Runtime data
+/cache/
+*.log

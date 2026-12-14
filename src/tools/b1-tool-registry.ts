@@ -32,6 +32,14 @@ import {
     createDocumentFromBase,
     preparePaymentForInvoices
 } from "./b1-workflow-handlers.js";
+import {
+    createLead,
+    logActivity,
+    createOpportunity,
+    updateOpportunity,
+    partnerOverview,
+    pipeline
+} from "./b1-crm-handlers.js";
 import { McpToolRequestContext } from './b1-elicitation.js';
 import { getRequestContext } from '../utils/request-context.js';
 
@@ -42,6 +50,7 @@ import { getRequestContext } from '../utils/request-context.js';
  *   - b1-discovery-handlers.ts  (Step 1: b1_find_entities)
  *   - b1-schema-execute-handlers.ts  (Steps 2 & 3: b1_get_entity_schema, b1_read, b1_write)
  *   - b1-workflow-handlers.ts  (b1_copy_document, b1_create_payment)
+ *   - b1-crm-handlers.ts  (b1_crm_* sales-cycle tools)
  */
 export class B1SAPToolRegistry {
     private readonly entityCategories = new Map<string, string[]>();
@@ -126,8 +135,8 @@ export class B1SAPToolRegistry {
 
     public async registerDiscoveryTools(): Promise<void> {
         const toolCount = this.companySelectionToolRegistry
-            ? '8 SAP B1 tools (4 core + 2 workflow helpers + 2 company selection)'
-            : '6 SAP B1 tools (4 core + 2 workflow helpers)';
+            ? '14 SAP B1 tools (4 core + 2 workflow helpers + 6 CRM + 2 company selection)'
+            : '12 SAP B1 tools (4 core + 2 workflow helpers + 6 CRM)';
         this.logger.info(`Registering ${toolCount} for services`);
 
         const categoryDescriptions = getCategoryDescriptions();
@@ -294,8 +303,153 @@ export class B1SAPToolRegistry {
                 preparePaymentForInvoices(args, this.getWorkflowContext(extra ? { sendRequest: extra.sendRequest } : undefined))
         );
 
+        this.registerCrmTools();
+
         // Register company selection tools when in OAuth mode
         this.companySelectionToolRegistry?.registerCompanySelectionTools();
+    }
+
+    // -----------------------------------------------------------------------
+    // CRM tools (sales cycle: lead -> activity -> opportunity -> pipeline)
+    // -----------------------------------------------------------------------
+
+    private registerCrmTools(): void {
+        const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
+        const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+        const ctx = (extra?: RequestHandlerExtra<ServerRequest, ServerNotification>) =>
+            this.getWorkflowContext(extra ? { sendRequest: extra.sendRequest } : undefined);
+        const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+        const activityType = z.enum(['call', 'meeting', 'task', 'note', 'email', 'other']);
+
+        this.mcpServer.registerTool(
+            "b1_crm_create_lead",
+            {
+                title: "Create CRM Lead",
+                description: "Creates a business partner of type Lead. Checks first for existing partners with the same name, e-mail or phone and returns them instead of creating a duplicate (set skipDuplicateCheck=true to override). Without cardCode the default numbering series for leads is used. Requires a client-supported elicitation confirmation.",
+                inputSchema: {
+                    cardName: z.string().min(1).max(100).describe("Company or person name."),
+                    cardCode: z.string().max(50).optional().describe("Explicit CardCode. Omit to use a numbering series."),
+                    series: z.number().optional().describe("Numbering series for the CardCode. Default: the company's default series for leads."),
+                    phone: z.string().max(20).optional(),
+                    mobile: z.string().max(50).optional(),
+                    email: z.string().max(100).optional(),
+                    country: z.string().length(2).optional().describe("ISO country code, e.g. 'MX'."),
+                    taxId: z.string().max(32).optional().describe("Tax ID (FederalTaxID). Some localizations require it, e.g. Mexico's RFC."),
+                    website: z.string().max(100).optional(),
+                    salesPersonCode: z.number().optional().describe("SalesPersons.SalesEmployeeCode owning the lead."),
+                    notes: z.string().optional().describe("Free text stored on the lead."),
+                    contact: z.object({
+                        name: z.string().max(50),
+                        phone: z.string().max(20).optional(),
+                        email: z.string().max(100).optional(),
+                        position: z.string().max(90).optional()
+                    }).optional().describe("First contact person of the lead."),
+                    skipDuplicateCheck: z.boolean().optional()
+                },
+                annotations: write
+            },
+            async (args: Record<string, unknown>, extra?: RequestHandlerExtra<ServerRequest, ServerNotification>) =>
+                createLead(args, ctx(extra))
+        );
+
+        this.mcpServer.registerTool(
+            "b1_crm_log_activity",
+            {
+                title: "Log CRM Activity",
+                description: "Records a call, meeting, task, note or e-mail on a business partner, optionally linked to a sales opportunity, and optionally schedules a follow-up activity linked to it. Requires a client-supported elicitation confirmation.",
+                inputSchema: {
+                    cardCode: z.string().describe("Business partner CardCode."),
+                    type: activityType.optional().describe("Default: 'call'."),
+                    summary: z.string().min(1).describe("Short description of what happened (stored in Details, max 254 characters)."),
+                    notes: z.string().optional().describe("Longer notes or minutes."),
+                    date: isoDate.optional().describe("Activity date. Default: today."),
+                    time: z.string().optional().describe("Start time HH:MM (24h)."),
+                    durationMinutes: z.number().min(1).max(1440).optional(),
+                    contactPersonCode: z.number().optional().describe("ContactEmployees.InternalCode of the person involved."),
+                    opportunityId: z.number().optional().describe("SalesOpportunities.SequentialNo to link."),
+                    done: z.boolean().optional().describe("Mark the activity as closed."),
+                    followUp: z.object({
+                        type: activityType.optional().describe("Default: 'task'."),
+                        summary: z.string().min(1),
+                        date: isoDate,
+                        time: z.string().optional()
+                    }).optional().describe("Next step to schedule.")
+                },
+                annotations: write
+            },
+            async (args: Record<string, unknown>, extra?: RequestHandlerExtra<ServerRequest, ServerNotification>) =>
+                logActivity(args, ctx(extra))
+        );
+
+        this.mcpServer.registerTool(
+            "b1_crm_create_opportunity",
+            {
+                title: "Create Sales Opportunity",
+                description: "Opens a sales opportunity for a business partner at a sales stage (default: the first stage defined in the company), with potential amount and predicted closing date. The sales employee defaults to the partner's. Requires a client-supported elicitation confirmation.",
+                inputSchema: {
+                    cardCode: z.string().describe("Business partner CardCode (lead or customer)."),
+                    name: z.string().min(1).max(100).describe("Opportunity name."),
+                    potentialAmount: z.number().positive().describe("Potential amount in local currency."),
+                    predictedClosingDate: isoDate,
+                    stageKey: z.number().optional().describe("SalesStages.SequenceNo. Default: first stage."),
+                    salesPersonCode: z.number().optional(),
+                    remarks: z.string().optional()
+                },
+                annotations: write
+            },
+            async (args: Record<string, unknown>, extra?: RequestHandlerExtra<ServerRequest, ServerNotification>) =>
+                createOpportunity(args, ctx(extra))
+        );
+
+        this.mcpServer.registerTool(
+            "b1_crm_update_opportunity",
+            {
+                title: "Advance or Close Sales Opportunity",
+                description: "Moves an open sales opportunity to the next (or a given) sales stage, or closes it as won or lost. Requires a client-supported elicitation confirmation.",
+                inputSchema: {
+                    sequentialNo: z.number().describe("SalesOpportunities.SequentialNo."),
+                    action: z.enum(['advance', 'win', 'lose']),
+                    stageKey: z.number().optional().describe("For 'advance': target SalesStages.SequenceNo. Default: next stage."),
+                    potentialAmount: z.number().positive().optional().describe("For 'advance': updated potential amount."),
+                    reasonCode: z.number().optional().describe("For 'lose': reason code (SalesOpportunityReasonsSetup)."),
+                    remarks: z.string().optional()
+                },
+                annotations: write
+            },
+            async (args: Record<string, unknown>, extra?: RequestHandlerExtra<ServerRequest, ServerNotification>) =>
+                updateOpportunity(args, ctx(extra))
+        );
+
+        this.mcpServer.registerTool(
+            "b1_crm_partner_overview",
+            {
+                title: "CRM Partner Overview",
+                description: "One-call view of a business partner for sales: main data, open opportunities and latest activities. Selecting fields that B1 flags as personal data asks for the same confirmation as b1_read.",
+                inputSchema: {
+                    cardCode: z.string().describe("Business partner CardCode."),
+                    activities: z.number().min(1).max(50).optional().describe("How many recent activities to include. Default: 10.")
+                },
+                annotations: read
+            },
+            async (args: Record<string, unknown>, extra?: RequestHandlerExtra<ServerRequest, ServerNotification>) =>
+                partnerOverview(args, ctx(extra))
+        );
+
+        this.mcpServer.registerTool(
+            "b1_crm_pipeline",
+            {
+                title: "Sales Pipeline Summary",
+                description: "Summarizes open sales opportunities by stage or by sales employee: count, potential amount and weighted amount.",
+                inputSchema: {
+                    groupBy: z.enum(['stage', 'salesPerson']).optional().describe("Default: 'stage'."),
+                    salesPersonCode: z.number().optional().describe("Only this sales employee's opportunities."),
+                    closingBefore: isoDate.optional().describe("Only opportunities predicted to close on or before this date.")
+                },
+                annotations: read
+            },
+            async (args: Record<string, unknown>, extra?: RequestHandlerExtra<ServerRequest, ServerNotification>) =>
+                pipeline(args, ctx(extra))
+        );
     }
 
     // -----------------------------------------------------------------------

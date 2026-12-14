@@ -1,3 +1,38 @@
+# b1crm: SAP Business One MCP Server with CRM tools
+
+This project extends the **SAP Business One MCP Server Sample** that SAP ships with SAP Business One 10.0 FP2608 (MIT license) with six tools for the sales cycle: leads, activities, sales opportunities and pipeline. Everything else is the original sample, unchanged, and its documentation follows below.
+
+It also includes an AI skill, [`skills/sap-business-one-crm/SKILL.md`](skills/sap-business-one-crm/SKILL.md), that teaches an agent how to use these tools.
+
+> Community project, not an SAP product and not supported by SAP. Test it in a test company before using it with production data.
+
+## CRM Tools
+
+| Tool | What it does |
+|---|---|
+| `b1_crm_create_lead` | Creates a business partner of type Lead, with an optional first contact person. Looks for existing partners with the same name, e-mail or phone and returns them instead of creating a duplicate. |
+| `b1_crm_log_activity` | Records a call, meeting, task, note or e-mail on a partner, optionally linked to an opportunity, and can schedule a follow-up activity linked to it. |
+| `b1_crm_create_opportunity` | Opens a sales opportunity at the first (or a given) sales stage, with potential amount and predicted closing date. |
+| `b1_crm_update_opportunity` | Moves an open opportunity to the next (or a given) stage, or closes it as won or lost. |
+| `b1_crm_partner_overview` | One call to see a partner: main data, open opportunities and latest activities. |
+| `b1_crm_pipeline` | Open opportunities summarized by stage or by sales employee: count, potential and weighted amounts. |
+
+They follow the same rules as the rest of the server:
+
+- Every write asks the user for confirmation through MCP elicitation and is written to the audit log.
+- Reads that select fields classified as personal data ask for the same confirmation as `b1_read`.
+- They work in direct mode and in OAuth mode, with any company the user selects.
+
+Requirements in SAP Business One: sales stages defined (Administration > Setup > Sales Opportunities > Sales Stages) for the opportunity tools, and an automatic numbering series for business partners, or an explicit `cardCode`, for new leads.
+
+### Install the skill
+
+```bash
+npx skills add erickgomez-tech/b1crm
+```
+
+---
+
 # SAP Business One MCP Server Sample
 
 - [SAP Business One MCP Server Sample](#sap-business-one-mcp-server-sample)
@@ -133,7 +168,7 @@ In OAuth mode, select a company before calling entity tools:
 
 ### Workflow Helper Tools
 
-Two workflow helper tools simplify common B1 business workflows:
+Two workflow helper tools simplify common B1 business workflows (see also the [CRM Tools](#crm-tools) added by this project):
 
 | Tool     | Description | Parameters      |
 |----------|-------------|-----------------|

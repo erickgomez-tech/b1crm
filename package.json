@@ -1,7 +1,7 @@
 {
-  "name": "b1-mcp-server",
-  "version": "1.0.0",
-  "description": "Model Context Protocol (MCP) server for SAP Business One Service Layer OData services",
+  "name": "b1crm",
+  "version": "1.1.0",
+  "description": "SAP Business One MCP server (FP2608 sample) extended with CRM tools: leads, activities, sales opportunities and pipeline",
   "license": "MIT",
   "main": "dist/index.js",
   "type": "module",
@@ -55,5 +55,19 @@
     "typescript": "^5.0.0",
     "typescript-eslint": "^8.58.0",
     "vitest": "^4.1.8"
-  }
+  },
+  "author": "Erick Gómez",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/erickgomez-tech/b1crm.git"
+  },
+  "keywords": [
+    "sap",
+    "sap-business-one",
+    "mcp",
+    "model-context-protocol",
+    "crm",
+    "ai-agent",
+    "service-layer"
+  ]
 }

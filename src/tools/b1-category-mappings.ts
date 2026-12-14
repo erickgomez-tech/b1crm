@@ -643,6 +643,12 @@ const B1_CATEGORY_MAPPINGS: Record<string, string[]> = {
         // Workflow tools (not actual entities, but categorized for discovery)
         'b1_copy_document',
         'b1_create_payment',
+        'b1_crm_create_lead',
+        'b1_crm_log_activity',
+        'b1_crm_create_opportunity',
+        'b1_crm_update_opportunity',
+        'b1_crm_partner_overview',
+        'b1_crm_pipeline',
     ],
 
     'user-defined-table': [
@@ -715,7 +721,7 @@ export function getCategoryDescriptions(): string {
         'reporting': 'ReportTypes, UserQueries, KPIs',
         'payment': 'IncomingPayments, VendorPayments, PaymentDrafts',
         'ui': 'WebClientPreferences, Cockpits, ColumnPreferences',
-        'workflow': 'b1_copy_document, b1_create_payment',
+        'workflow': 'b1_copy_document, b1_create_payment, b1_crm_* (lead, activity, opportunity, pipeline)',
         'user-defined-table': 'company-specific',
         'user-defined-object': 'company-specific',
     };

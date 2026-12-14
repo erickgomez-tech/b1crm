@@ -1,0 +1,11 @@
+b1crm
+
+This project is based on the SAP Business One MCP Server Sample (version 1.0.0),
+distributed with SAP Business One 10.0 FP2608 under the MIT License. The original
+code is kept unchanged except where noted in CHANGELOG.md.
+
+The CRM tools (src/tools/b1-crm-handlers.ts and their registration), the skill in
+skills/ and their tests were added by Erick Gómez.
+
+SAP and SAP Business One are trademarks or registered trademarks of SAP SE or its
+affiliates. This project is not affiliated with, endorsed by, or supported by SAP.
