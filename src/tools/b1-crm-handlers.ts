@@ -74,9 +74,18 @@ function ok(text: string, structuredContent: Record<string, unknown>): ToolResul
     return { content: [{ type: 'text', text }], structuredContent };
 }
 
-function fail(error: unknown): ToolResult {
+/** Plain-language hints for Service Layer errors that come from company setup, not from the request. */
+const ERROR_HINTS: [RegExp, string][] = [
+    [/Update the exchange rate/i, "The company has no exchange rate for today. Ask the user to enter today's rates in SAP Business One (Exchange Rates and Indexes) and try again."],
+    [/AttendUser|User does not exist/i, 'The activity needs a valid SAP Business One user as owner. Pass handledBy with a Users.InternalKey (find it with b1_read on Users).'],
+    [/RFC is missing|Federal Tax ID/i, 'This localization requires a tax ID on business partners. Pass taxId.']
+];
+
+export function fail(error: unknown): ToolResult {
+    const message = error instanceof Error ? error.message : String(error);
+    const hint = ERROR_HINTS.find(([pattern]) => pattern.test(message))?.[1];
     return {
-        content: [{ type: 'text', text: `ERROR: ${error instanceof Error ? error.message : String(error)}` }],
+        content: [{ type: 'text', text: `ERROR: ${message}${hint ? `\n\nHint: ${hint}` : ''}` }],
         isError: true
     };
 }
@@ -310,6 +319,7 @@ export function buildActivity(args: Row, bp: Row): Row {
         StartTime: time,
         EndTime: time && minutes > 0 ? addMinutes(time, minutes) : undefined,
         ContactPersonCode: args.contactPersonCode,
+        HandledBy: args.handledBy,
         SalesOpportunityId: args.opportunityId,
         Closed: args.done === true ? 'tYES' : undefined
     });
@@ -325,7 +335,7 @@ export async function logActivity(args: Row, ctx: WorkflowContext): Promise<Tool
 
         const followUp = args.followUp as Row | undefined;
         const followUpBody = followUp
-            ? buildActivity({ type: 'task', ...followUp, opportunityId: args.opportunityId, contactPersonCode: args.contactPersonCode }, bp)
+            ? buildActivity({ type: 'task', ...followUp, opportunityId: args.opportunityId, contactPersonCode: args.contactPersonCode, handledBy: args.handledBy }, bp)
             : undefined;
 
         const summaryLines = [
@@ -384,7 +394,9 @@ export async function createOpportunity(args: Row, ctx: WorkflowContext): Promis
             SalesOpportunitiesLines: [compact({
                 SalesPerson: salesPerson,
                 StartDate: start,
-                ClosingDate: closing,
+                // A stage line's ClosingDate is when that stage ends; the next stage cannot
+                // start before it. The open line therefore closes on its own start date.
+                ClosingDate: start,
                 StageKey: stage.stageKey,
                 PercentageRate: stage.percentage,
                 MaxLocalTotal: amount,
@@ -441,12 +453,14 @@ export async function updateOpportunity(args: Row, ctx: WorkflowContext): Promis
             if (!target) throw new Error(args.stageKey !== undefined
                 ? `Stage ${String(args.stageKey)} not found. Available: ${stages.map(s => `${s.stageKey}=${s.name}`).join(', ')}.`
                 : 'The opportunity is already at the last stage. Use action=win or action=lose.');
-            const start = today();
+            // The new stage cannot start before the previous stage line closes.
+            const previousClose = dateOnly(last?.ClosingDate);
+            const start = previousClose && previousClose > today() ? previousClose : today();
             patch = {
                 SalesOpportunitiesLines: [compact({
                     SalesPerson: opp.SalesPerson,
                     StartDate: start,
-                    ClosingDate: dateOnly(opp.PredictedClosingDate) ?? start,
+                    ClosingDate: start,
                     StageKey: target.stageKey,
                     PercentageRate: target.percentage,
                     MaxLocalTotal: amount,
@@ -455,9 +469,9 @@ export async function updateOpportunity(args: Row, ctx: WorkflowContext): Promis
             };
             summary = `moved to stage ${target.name} (${target.percentage}%)`;
         } else {
+            // B1 sets the closing date itself; ClosingDate cannot be patched.
             patch = compact({
                 Status: action === 'win' ? 'sos_Sold' : 'sos_Missed',
-                ClosingDate: today(),
                 StatusRemarks: remarks,
                 SalesOpportunitiesReasons: action === 'lose' && args.reasonCode !== undefined
                     ? [{ Reason: num(args.reasonCode) }]

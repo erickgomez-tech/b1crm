@@ -187,11 +187,11 @@ describe('opportunities', () => {
     });
 
     it('advances to the next stage by adding a line', async () => {
-        const opp = { SequentialNo: 7, CardCode: 'C1', Status: 'sos_Open', SalesPerson: 5, MaxLocalTotal: 1000, PredictedClosingDate: '2027-01-31T00:00:00Z', SalesOpportunitiesLines: [{ StageKey: 1, MaxLocalTotal: 1000 }] };
+        const opp = { SequentialNo: 7, CardCode: 'C1', Status: 'sos_Open', SalesPerson: 5, MaxLocalTotal: 1000, PredictedClosingDate: '2027-01-31T00:00:00Z', SalesOpportunitiesLines: [{ StageKey: 1, MaxLocalTotal: 1000, ClosingDate: '2027-02-10T00:00:00Z' }] };
         const { ctx, sapClient } = createContext({ single: { 'SalesOpportunities(7)': opp }, sets: { SalesStages: STAGES } });
         await updateOpportunity({ sequentialNo: 7, action: 'advance' }, ctx);
         expect(sapClient.updateEntity).toHaveBeenCalledWith('/', 'SalesOpportunities', 7, {
-            SalesOpportunitiesLines: [expect.objectContaining({ StageKey: 2, PercentageRate: 50, ClosingDate: '2027-01-31' })]
+            SalesOpportunitiesLines: [expect.objectContaining({ StageKey: 2, PercentageRate: 50, StartDate: '2027-02-10', ClosingDate: '2027-02-10' })]
         });
     });
 
@@ -199,7 +199,7 @@ describe('opportunities', () => {
         const open = { SequentialNo: 7, Status: 'sos_Open', SalesOpportunitiesLines: [] };
         const { ctx, sapClient } = createContext({ single: { 'SalesOpportunities(7)': open, 'SalesOpportunities(8)': { ...open, Status: 'sos_Sold' } } });
         await updateOpportunity({ sequentialNo: 7, action: 'win' }, ctx);
-        expect(sapClient.updateEntity).toHaveBeenCalledWith('/', 'SalesOpportunities', 7, expect.objectContaining({ Status: 'sos_Sold' }));
+        expect(sapClient.updateEntity).toHaveBeenCalledWith('/', 'SalesOpportunities', 7, { Status: 'sos_Sold' });
         const closed = await updateOpportunity({ sequentialNo: 8, action: 'lose' }, ctx);
         expect(closed.content[0].text).toMatch(/already closed/);
     });

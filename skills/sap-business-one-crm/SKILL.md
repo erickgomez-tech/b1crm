@@ -35,7 +35,8 @@ For anything else (quotations, orders, invoices, custom fields) use the generic 
 6. **Activities.** Map the user's words to `type`: call, meeting, task, note, email, other. Put a short summary in `summary` (max 254 characters) and the rest in `notes`. When the user mentions a next step ("send the proposal on Friday"), pass it as `followUp` with a concrete date.
 7. **Opportunities need sales stages.** If the tool says no sales stages are defined, tell the user to set them up in SAP Business One (Administration > Setup > Sales Opportunities > Sales Stages). Do not try to create stages.
 8. **Dates** are `YYYY-MM-DD`; times are `HH:MM` in 24 h. Resolve relative dates ("next Tuesday") from today's date before calling a tool.
-9. **Personal data.** Partner overview may ask the user to confirm reading fields flagged as personal data in SAP Business One. That is expected; do not work around it.
+9. **Setup errors come with a hint.** When a tool answers with `Hint:`, follow it. Typical cases: no exchange rate for today (the user must enter it in SAP Business One), or an activity that needs an owner (`handledBy`, a `Users.InternalKey`) because the connection user is not a regular SAP Business One user.
+10. **Personal data.** Partner overview may ask the user to confirm reading fields flagged as personal data in SAP Business One. That is expected; do not work around it.
 
 ## Examples
 

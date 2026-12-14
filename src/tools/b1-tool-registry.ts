@@ -367,6 +367,7 @@ export class B1SAPToolRegistry {
                     durationMinutes: z.number().min(1).max(1440).optional(),
                     contactPersonCode: z.number().optional().describe("ContactEmployees.InternalCode of the person involved."),
                     opportunityId: z.number().optional().describe("SalesOpportunities.SequentialNo to link."),
+                    handledBy: z.number().optional().describe("Owner of the activity: Users.InternalKey. Default: the user of the connection."),
                     done: z.boolean().optional().describe("Mark the activity as closed."),
                     followUp: z.object({
                         type: activityType.optional().describe("Default: 'task'."),
