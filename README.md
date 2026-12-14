@@ -4,6 +4,8 @@ This project extends the **SAP Business One MCP Server Sample** that SAP ships w
 
 It also includes an AI skill, [`skills/sap-business-one-crm/SKILL.md`](skills/sap-business-one-crm/SKILL.md), that teaches an agent how to use these tools.
 
+**Author:** Erick Gómez ([erickgomez.tech](https://erickgomez.tech)), SAP Business One consultant. License: MIT (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
+
 > Community project, not an SAP product and not supported by SAP. Test it in a test company before using it with production data.
 
 ## CRM Tools
